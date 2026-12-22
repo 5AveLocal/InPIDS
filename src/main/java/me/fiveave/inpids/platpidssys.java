@@ -46,21 +46,19 @@ class platpidssys {
     /// Platform PIDS loop clock (every tick)
     void clock() {
         // Update time
-        ArrayList<deprec> deldrlist = new ArrayList<>();
-        for (deprec dr : depreclist) {
-            if (dr != null) {
-                String trainname = dr.getName();
-                int settime = getTimeToStation(trainname, stacode);
-                // If train has passed station or train does not exist
-                if (settime == Integer.MIN_VALUE || !trainlist.dataconfig.contains(trainname)) {
-                    deldrlist.add(dr);
-                } else {
-                    dr.setTime(settime);
-                }
+        boolean removed = depreclist.removeIf(dr -> {
+            if (dr == null) return true;
+            String trainname = dr.getName();
+            int settime = getTimeToStation(trainname, stacode);
+            if (settime == Integer.MIN_VALUE || !trainlist.dataconfig.contains(trainname)) {
+                return true;
             }
+            dr.setTime(settime);
+            return false;
+        });
+        if (removed) {
+            sortPidsList();
         }
-        // Remove those who has to be removed
-        deldrlist.forEach(this::removeDeprec);
         // Update PIDS display
         for (String pids : pidsset) {
             updateSinglePidsDisplay(stacode, plat, depreclist, pids);

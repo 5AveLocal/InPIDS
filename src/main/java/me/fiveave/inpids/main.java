@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.logging.Level;
 
+import static me.fiveave.inpids.pidsupdate.signtotext;
 import static me.fiveave.inpids.pidsupdate.updateSinglePidsDisplay;
 
 /// Main class
@@ -49,6 +50,8 @@ public final class main extends JavaPlugin {
     }
 
     static void enableLogic() {
+        stlmap.clear();
+        stylemap.clear();
         tlClock = false;
         tlsave = false;
         splsave = false;
@@ -90,9 +93,12 @@ public final class main extends JavaPlugin {
         Objects.requireNonNull(plugin.getCommand("inpids")).setTabCompleter(new cmds());
         SignAction.register(var0);
         SignAction.register(var1);
+        // Reload transfer cache
+        carpasign.reloadTransferCache();
     }
 
     static void disableLogic() {
+        signtotext.clear();
         // Clear all PIDS displays
         for (String pidsrecstr : pidsrecmap.keySet()) {
             platpidssys pps = pidsrecmap.get(pidsrecstr);

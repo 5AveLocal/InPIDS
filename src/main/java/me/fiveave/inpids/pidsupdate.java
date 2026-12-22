@@ -18,6 +18,9 @@ class pidsupdate {
 
     /// HashMap of text on sign
     static final HashMap<Location, String[]> signtotext = new HashMap<>();
+    private static final String[] placeholders = {
+            "%type_color", "%type", "%line_color", "%line", "%dest", "%tmin"
+    };
 
     /// Gets BlockFace relative to left of sign
     ///
@@ -53,125 +56,126 @@ class pidsupdate {
     static void updateSinglePidsDisplay(String stacode, String plat, ArrayList<deprec> depreclist, String pidsindex) {
         try {
             String staplat = stacode + "." + plat;
-            String indexpath = staplat + ".locations." + pidsindex;
-            String stylepath = indexpath + ".style";
-            String pidsstyle = stapidslist.dataconfig.getString(stylepath);
+            String pidsstyle = stapidslist.dataconfig.getString(staplat + ".locations." + pidsindex + ".style");
             stylerec sr = stylemap.get(pidsstyle);
-            // Get data from stylelist.yml
+            if (sr == null) return;
+
             int height = sr.getHeight();
             List<Integer> lines = sr.getLines();
             int loopinterval = sr.getLoopinterval();
             int flashinterval = sr.getFlashinterval();
+            List<String> styles = sr.getStyles();
+
             String pospath = getPospath(pidsindex, staplat);
             ArrayList<Location> loclist = getPidsLocFromPosPath(pospath);
-            long ticks = System.currentTimeMillis() / 50;
             int signsize = loclist.size();
             int linesize = lines.size();
+            long ticks = System.currentTimeMillis() / 50;
+
             for (int count = 0; count < linesize * height; count++) {
+                int displine = lines.get(count % linesize);
+
+                // Resolve train data once per row (count) instead of repeating for every sign (i)
+                String trainname;
+                String[] values = null;
+                int thislang = 0;
+
+                if (count < depreclist.size()) {
+                    deprec thisdeprec = depreclist.get(count);
+                    trainname = thisdeprec.getName();
+                    int time = thisdeprec.getTime();
+
+                    if (trainname != null && getTimeToStation(trainname, stacode) != Integer.MIN_VALUE) {
+                        try {
+                            String linesys = trainlist.dataconfig.getString(trainname + ".linesys");
+                            String location = trainlist.dataconfig.getString(trainname + ".location");
+                            String stat = Objects.requireNonNull(trainlist.dataconfig.getString(trainname + ".stat"));
+                            String[] line = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".line")).split("\\|");
+                            String linecolor = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".line_color"));
+                            String[] type = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".type")).split("\\|");
+                            String typecolor = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".type_color"));
+
+                            statimelist stl = stlmap.get(linesys);
+                            int terminusindex = stl.getSize() - 1;
+                            String[] destination = stl.getStaname().get(terminusindex);
+
+                            int langsize = destination.length;
+                            thislang = Math.toIntExact(ticks % ((long) loopinterval * langsize) / loopinterval);
+                            boolean thisflash = ticks % ((long) flashinterval * 2) / flashinterval == 0;
+
+                            int mtime = (int) (time / 60.0);
+                            boolean stop = stl.getStop().get(stl.getStaIndex(stacode));
+                            boolean atterminus = stl.getStacode().get(terminusindex).equals(stacode);
+
+                            String tmin;
+                            if (stat.equals("drive") || !stacode.equals(location)) {
+                                tmin = mtime + getSplitStyleMsg(sr, "min")[thislang];
+                            } else if (stat.equals("stop")) {
+                                tmin = getSplitStyleMsg(sr, "trainstopping")[thislang];
+                            } else {
+                                tmin = thisflash ? getSplitStyleMsg(sr, stop ? "trainarr" : "trainpass")[thislang] : "";
+                            }
+
+                            values = new String[]{
+                                    typecolor,
+                                    atterminus ? getSplitStyleMsg(sr, "notinservice")[thislang] : (stop ? type[thislang] : getSplitStyleMsg(sr, "typepass")[thislang]),
+                                    linecolor,
+                                    line[thislang],
+                                    atterminus ? getSplitStyleMsg(sr, "terminus")[thislang] : destination[thislang],
+                                    tmin
+                            };
+                        } catch (Exception ignored) {
+                            values = null;
+                        }
+                    }
+                }
+
+                // Update each sign column
                 for (int i = 0; i < signsize; i++) {
                     Location setloc = loclist.get(i);
-                    List<Player> nearbyPlayers = new ArrayList<>();
                     World world = setloc.getWorld();
-                    if (world != null) {
-                        for (Player player : world.getPlayers()) {
-                            if (player.getLocation().distanceSquared(setloc) <= 2304.0) {
-                                nearbyPlayers.add(player);
-                            }
+                    if (world == null || !world.isChunkLoaded(setloc.getBlockX() >> 4, setloc.getBlockZ() >> 4)) {
+                        continue;
+                    }
+
+                    // Collect players within 48 blocks (48^2 = 2304) once
+                    List<Player> nearbyPlayers = null;
+                    for (Player player : world.getPlayers()) {
+                        if (player.getLocation().distanceSquared(setloc) <= 2304) {
+                            if (nearbyPlayers == null) nearbyPlayers = new ArrayList<>();
+                            nearbyPlayers.add(player);
+                        }
+                    }
+                    if (nearbyPlayers == null) {
+                        continue;
+                    }
+
+                    String setstr = "";
+                    if (values != null) {
+                        String onestyle = styles.get(i);
+                        if (onestyle != null) {
+                            String[] langStyles = onestyle.split("\\|");
+                            String onelangstyle = langStyles[Math.min(langStyles.length - 1, thislang)];
+                            setstr = colorparser.parseColors(placeholderformatter.format(onelangstyle, placeholders, values));
+                        }
+                    }
+
+                    try {
+                        String[] oldlines = signtotext.get(setloc);
+                        if (oldlines == null) {
+                            BlockState state = setloc.getBlock().getState();
+                            oldlines = state instanceof Sign ts ? ts.getLines().clone() : new String[]{"", "", "", ""};
                         }
 
-                        // Stop early if nobody is around to see the signs
-                        if (nearbyPlayers.isEmpty()) {
-                            return;
-                        }
-                        // Variables
-                        String onestyle = sr.getStyles().get(i);
-                        // Display variables
-                        int displine = lines.get(count % linesize);
-                        String dispstr = null;
-                        String trainname = null;
-                        // Skip and set to blank if not found
-                        if (count < depreclist.size()) {
-                            deprec thisdeprec = depreclist.get(count);
-                            trainname = thisdeprec.getName();
-                            int time = thisdeprec.getTime();
-                            if (trainname != null) {
-                                try {
-                                    String linesys = trainlist.dataconfig.getString(trainname + ".linesys");
-                                    String location = trainlist.dataconfig.getString(trainname + ".location");
-                                    String stat = Objects.requireNonNull(trainlist.dataconfig.getString(trainname + ".stat"));
-                                    String[] line = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".line")).split("\\|");
-                                    String linecolor = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".line_color"));
-                                    String[] type = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".type")).split("\\|");
-                                    String typecolor = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".type_color"));
-                                    statimelist stl = stlmap.get(linesys);
-                                    int terminusindex = stl.getSize() - 1;
-                                    String[] destination = stl.getStaname().get(terminusindex);
-                                    // Language selector (by current time)
-                                    int langsize = destination.length;
-                                    int thislang = Math.toIntExact(ticks % ((long) loopinterval * langsize) / loopinterval);
-                                    // Flash selector
-                                    boolean thisflash = ticks % ((long) flashinterval * 2) / flashinterval == 0;
-                                    // Language split
-                                    assert onestyle != null;
-                                    String[] splitonelang = onestyle.split("\\|");
-                                    String onelangstyle = splitonelang[Math.min(splitonelang.length - 1, thislang)];
-                                    // Variable replacement
-                                    int mtime = (int) (time / 60.0);
-                                    boolean stop = stl.getStop().get(stl.getStaIndex(stacode));
-                                    boolean atterminus = stl.getStacode().get(terminusindex).equals(stacode);
-                                    String dest = destination[thislang];
-                                    String trainarr = getSplitStyleMsg(sr, "trainarr")[thislang];
-                                    String trainpass = getSplitStyleMsg(sr, "trainpass")[thislang];
-                                    String trainstopping = getSplitStyleMsg(sr, "trainstopping")[thislang];
-                                    String typepass = getSplitStyleMsg(sr, "typepass")[thislang];
-                                    String terminus = getSplitStyleMsg(sr, "terminus")[thislang];
-                                    String notinservice = getSplitStyleMsg(sr, "notinservice")[thislang];
-                                    String min = getSplitStyleMsg(sr, "min")[thislang];
-                                    //String delay = getSplitStyleMsg(sr, "delay")[thislang];
-                                    // Display string replacements
-                                    dispstr = onelangstyle
-                                            .replace("%type_color", typecolor)
-                                            .replace("%type", atterminus ? notinservice : (stop ? type[thislang] : typepass))
-                                            .replace("%line_color", linecolor)
-                                            .replace("%line", line[thislang])
-                                            .replace("%dest", String.valueOf(!atterminus ? dest : terminus))
-                                            .replace("%tmin", String.valueOf(stat.equals("drive") || !stacode.equals(location) ? (mtime + min) : stat.equals("stop") ? trainstopping : (thisflash ? (stop ? trainarr : trainpass) : "")));
-                                    dispstr = colorparser.parseColors(dispstr);
-                                } catch (Exception ignored) {
-                                    // If anything null then display will be set to blank
-                                }
-                            }
-                        }
-                        // Set sign
-                        try {
-                            // Update only if sign is different from last tick (requires non-null), or train is null
-                            // If dispstr is null or train has passed station then set to blank
-                            String setstr = dispstr == null || getTimeToStation(trainname, stacode) == Integer.MIN_VALUE ? "" : dispstr;
-                            String[] oldlines;
-                            if (!signtotext.containsKey(setloc)) {
-                                BlockState state = setloc.getBlock().getState();
-                                oldlines = state instanceof Sign ts ? ts.getLines().clone() : new String[]{"", "", "", ""};
-                            } else {
-                                oldlines = signtotext.get(setloc);
-                            }
+                        if (!Objects.equals(oldlines[displine], setstr)) {
                             String[] newlines = oldlines.clone();
                             newlines[displine] = setstr;
-                            if (Arrays.compare(oldlines, newlines) != 0) {
-                                // Only do if chunk is loaded
-                                if (!world.isChunkLoaded(setloc.getBlockX() >> 4, setloc.getBlockZ() >> 4)) {
-                                    return;
-                                }
-                                // Only send to players within 48 blocks
-                                double maxDistanceSquared = 25600;
-                                for (Player player : world.getPlayers()) {
-                                    if (player.getLocation().distanceSquared(setloc) <= maxDistanceSquared) {
-                                        player.sendSignChange(setloc, newlines);
-                                    }
-                                }
-                                signtotext.put(setloc, newlines);
+                            for (Player player : nearbyPlayers) {
+                                player.sendSignChange(setloc, newlines);
                             }
-                        } catch (Exception ignored) {
+                            signtotext.put(setloc, newlines);
                         }
+                    } catch (Exception ignored) {
                     }
                 }
             }
@@ -179,6 +183,7 @@ class pidsupdate {
             throw new RuntimeException(e);
         }
     }
+
 
     static String getPospath(String pidsindex, String staplat) {
         return staplat + ".locations." + pidsindex + ".pos";

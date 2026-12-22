@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 import static me.fiveave.inpids.main.*;
 
@@ -14,6 +16,8 @@ class statimelist {
     private final File file;
     /// List of station codes
     private final ArrayList<String> stacode;
+    /// Map of station code to index for O(1) lookup
+    private final Map<String, Integer> staindexmap;
     /// List of station names
     private final ArrayList<String[]> staname;
     /// List of platforms
@@ -32,10 +36,10 @@ class statimelist {
     /// Station time list object
     ///
     /// @param linesys Line system (line, train type, destination, etc.)
-    // Initialize constructor
     statimelist(String linesys) {
         file = new File(plugin.getDataFolder() + "/statimelist/" + linesys + ".csv");
         stacode = new ArrayList<>();
+        staindexmap = new HashMap<>();
         staname = new ArrayList<>();
         plat = new ArrayList<>();
         time = new ArrayList<>();
@@ -59,59 +63,48 @@ class statimelist {
             return Integer.MIN_VALUE;
         }
         statimelist stl = stlmap.get(linesys);
-        int currentstaindex = stl.getStaIndex(location);
-        int targetstaindex = stl.getStaIndex(targetsta);
-        int totaltime = 0;
-        // Early return for targets that are previous stations
-        if (targetstaindex < currentstaindex) {
+        if (stl == null) {
             return Integer.MIN_VALUE;
         }
-        // Is station in loop (i) this station (currentstaindex)?
+        int currentstaindex = stl.getStaIndex(location);
+        int targetstaindex = stl.getStaIndex(targetsta);
+        // Early return for unknown stations or targets that are previous stations
+        if (currentstaindex == -1 || targetstaindex == -1 || targetstaindex < currentstaindex) {
+            return Integer.MIN_VALUE;
+        }
+        int totaltime = 0;
         for (int i = currentstaindex; i <= targetstaindex; i++) {
             totaltime += i == currentstaindex ? time : stl.getTime().get(i);
         }
         return totaltime;
     }
 
-    /// @return List of times to station on linesys
     ArrayList<Integer> getTime() {
         return time;
     }
 
-    /// @return List of platforms on linesys
     ArrayList<String> getPlat() {
         return plat;
     }
 
-    /// @return List of station names on linesys
     ArrayList<String[]> getStaname() {
         return staname;
     }
 
-    /// @return List of station codes on linesys
     ArrayList<String> getStacode() {
         return stacode;
     }
 
     /// Reads .csv file in statimelist folder
-    // Read .csv
     private void readFile() {
-        try {
-            int length = 0;
-            // Temporary ArrayLists
-            ArrayList<String> stacodelist = new ArrayList<>();
-            ArrayList<String[]> stanamelist = new ArrayList<>();
-            ArrayList<String> platlist = new ArrayList<>();
-            ArrayList<Integer> timelist = new ArrayList<>();
-            ArrayList<Boolean> stoplist = new ArrayList<>();
-            ArrayList<String> transferlist = new ArrayList<>();
-            ArrayList<String> doordirlist = new ArrayList<>();
-            BufferedReader br = new BufferedReader(new FileReader(file));
+        try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+            int index = 0;
             String line;
-            // Read all lines in file
             while ((line = br.readLine()) != null) {
-                int namesize = line.split(",").length - 6;
+                if (line.isBlank()) continue;
                 String[] linesplit = line.split(",");
+                int namesize = linesplit.length - 6;
+
                 String thiscode = linesplit[0];
                 String[] thisstaname = new String[namesize];
                 System.arraycopy(linesplit, 1, thisstaname, 0, namesize);
@@ -120,53 +113,39 @@ class statimelist {
                 boolean thisstop = linesplit[namesize + 3].equals("stop");
                 String thisdoordir = linesplit[namesize + 4];
                 String thistransfers = linesplit[namesize + 5];
-                // Add to list
-                stacodelist.add(thiscode);
-                stanamelist.add(thisstaname);
-                platlist.add(thisplat);
-                timelist.add(thistime);
-                stoplist.add(thisstop);
-                transferlist.add(thistransfers);
-                doordirlist.add(thisdoordir);
-                // Increase length
-                length++;
-            }
-            // Add all items into list
-            stacode.addAll(stacodelist);
-            staname.addAll(stanamelist);
-            plat.addAll(platlist);
-            time.addAll(timelist);
-            stop.addAll(stoplist);
-            transfers.addAll(transferlist);
-            doordir.addAll(doordirlist);
-            // Set length
-            size = length;
 
+                stacode.add(thiscode);
+                staindexmap.putIfAbsent(thiscode, index);
+                staname.add(thisstaname);
+                plat.add(thisplat);
+                time.add(thistime);
+                stop.add(thisstop);
+                doordir.add(thisdoordir);
+                transfers.add(thistransfers);
+
+                index++;
+            }
+            size = index;
         } catch (IOException e) {
             errorLog(new Exception("Could not read statimelist file " + file.getName()));
         }
     }
 
-    /// Gets the station index for a station name
+    /// Gets the station index for a station code in O(1) time
     ///
-    /// @param sta Station name
-    /// @return Station index
+    /// @param sta Station code
+    /// @return Station index, or -1 if not found
     int getStaIndex(String sta) {
-        for (int i = 0; i < size; i++) {
-            if (stacode.get(i).equals(sta)) {
-                return i;
-            }
+        if (sta == null) {
+            return -1;
         }
-        // Cannot find
-        return -1;
+        return staindexmap.getOrDefault(sta, -1);
     }
 
-    /// @return List of booleans on whether train will stop at station on linesys
     ArrayList<Boolean> getStop() {
         return stop;
     }
 
-    /// @return Number of stations on linesys
     int getSize() {
         return size;
     }

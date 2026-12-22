@@ -17,183 +17,185 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.checkerframework.checker.nullness.qual.NonNull;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 import static me.fiveave.inpids.main.*;
 
 /// inpidscarpa sign class
 class carpasign extends SignAction {
 
+    private static final Map<String, BaseComponent[]> transferComponentCache = new HashMap<>();
+
+    static void reloadTransferCache() {
+        transferComponentCache.clear();
+        for (String suffix : translist.dataconfig.getKeys(false)) {
+            String mainText = colorparser.parseColors(translist.dataconfig.getString(suffix + ".text"));
+            if (mainText == null) continue;
+
+            BaseComponent[] comps = TextComponent.fromLegacyText(mainText);
+            String hoverRaw = translist.dataconfig.getString(suffix + ".hover");
+            if (hoverRaw != null) {
+                BaseComponent[] hoverComps = TextComponent.fromLegacyText(colorparser.parseColors(hoverRaw));
+                HoverEvent hoverEvent = new HoverEvent(HoverEvent.Action.SHOW_TEXT, new Text(hoverComps));
+                for (BaseComponent c : comps) {
+                    c.setHoverEvent(hoverEvent);
+                }
+            }
+            transferComponentCache.put("%trans_" + suffix, comps);
+        }
+    }
+
+
     @NonNull
     TextComponent getCarPaPlaceholderReplacedString(statimelist stl, String linesys, String location, String style) {
         int thisstaindex = stl.getStaIndex(location);
         List<String> stylelines = pastylelist.dataconfig.getStringList(style + ".text");
+
         String[] line = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".line")).split("\\|");
         String linecolor = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".line_color"));
         String[] type = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".type")).split("\\|");
         String typecolor = Objects.requireNonNull(linetypelist.dataconfig.getString(linesys + ".type_color"));
         String orilinecode = linetypelist.dataconfig.getString(linesys + ".ori_line_code");
         String altlinecode = linetypelist.dataconfig.getString(linesys + ".alt_line_code");
-        TextComponent tc = new TextComponent();
         String doordir = pastylelist.dataconfig.getString(style + ".doordir." + stl.getDoorDir().get(thisstaindex));
+
         ArrayList<String[]> staname = stl.getStaname();
         ArrayList<String> stacode = stl.getStacode();
         ArrayList<String> transfers = stl.getTransfers();
-        ArrayList<String> transferplaceholders = new ArrayList<>(translist.dataconfig.getKeys(false));
         int stlsize = stl.getSize();
-        int terminusindex = stlsize - 1;
-        String[] dest = staname.get(terminusindex);
-        // Station counter
+        String[] dest = staname.get(stlsize - 1);
+
+        // Pre-build static line/type/dest placeholders once per method call
+        Map<String, String> baseVars = new HashMap<>();
+        for (int l = 0; l < dest.length; l++) baseVars.put("%dest_" + l, dest[l]);
+        for (int l = 0; l < line.length; l++) baseVars.put("%line_" + l, line[l]);
+        for (int l = 0; l < type.length; l++) baseVars.put("%type_" + l, type[l]);
+        baseVars.put("%dest", String.join(" ", dest));
+        baseVars.put("%line_color", linecolor);
+        baseVars.put("%type_color", typecolor);
+        baseVars.put("%line", String.join(" ", line));
+        baseVars.put("%type", String.join(" ", type));
+        if (doordir != null) baseVars.put("%door_dir", doordir);
+
+        // Find starting station index
         int i = 0;
-        boolean stopouterloop = false;
-        for (int selindex = i - thisstaindex; selindex < stlsize - thisstaindex; selindex++) {
+        outer:
+        for (int selindex = -thisstaindex; selindex < stlsize - thisstaindex; selindex++) {
+            String target = "%sta_" + selindex;
             for (String s : stylelines) {
-                if (s.contains("%sta_" + selindex)) {
+                if (s.contains(target)) {
                     i = selindex + thisstaindex;
-                    stopouterloop = true;
-                    break;
+                    break outer;
                 }
             }
-            if (stopouterloop) break;
         }
-        // Get string from every line in the file
+
+        TextComponent tc = new TextComponent();
+
         for (String s : stylelines) {
-            int selindex = i - thisstaindex;
-            String appendedstr = s;
-            boolean append = true;
-            // Lines and train types
-            // Replacement of specific languages
-            for (int langcount = 0; langcount < dest.length; langcount++) {
-                appendedstr = appendedstr.replace("%dest_" + langcount, dest[langcount]);
+            boolean hasSta = s.contains("%sta_");
+            boolean hasTrans = s.contains("%trans_");
+
+            if (i >= stlsize && (hasSta || hasTrans || s.contains("%line_color"))) {
+                continue;
             }
-            for (int langcount = 0; langcount < line.length; langcount++) {
-                appendedstr = appendedstr.replace("%line_" + langcount, line[langcount]);
-            }
-            for (int langcount = 0; langcount < type.length; langcount++) {
-                appendedstr = appendedstr.replace("%type_" + langcount, type[langcount]);
-            }
-            // General replacements
-            appendedstr = appendedstr
-                    .replace("%dest", String.join(" ", dest))
-                    .replace("%line_color", linecolor)
-                    .replace("%type_color", typecolor)
-                    .replace("%line", String.join(" ", line))
-                    .replace("%type", String.join(" ", type));
-            // Station display
-            if (i >= stlsize && (s.contains("%sta_") || s.contains("%trans_") || s.contains("%line_color"))) {
-                append = false;
-            } else if (i < stlsize) {
-                // Replacement of specific languages (format: %<param>_<index>_<lang>)
-                for (int langcount = 0; langcount < staname.get(i).length; langcount++) {
-                    appendedstr = appendedstr.replace("%sta_" + selindex + "_" + langcount, staname.get(i)[langcount]);
+
+            // Copy base map and add only current station's variables
+            Map<String, String> lineVars = new HashMap<>(baseVars);
+            if (i < stlsize) {
+                int selindex = i - thisstaindex;
+                String[] curStaNames = staname.get(i);
+                for (int l = 0; l < curStaNames.length; l++) {
+                    lineVars.put("%sta_" + selindex + "_" + l, curStaNames[l]);
                 }
-                // General replacements
                 String thisstacode = stacode.get(i);
                 if (orilinecode != null && altlinecode != null) {
                     thisstacode = thisstacode.replace(orilinecode, altlinecode);
                 }
-                appendedstr = appendedstr
-                        .replace("%sta_code_" + selindex, thisstacode)
-                        .replace("%sta_" + selindex, String.join(" ", staname.get(i)))
-                        .replace("%trans_" + selindex, String.join(" ", transfers.get(i)));
+                lineVars.put("%sta_code_" + selindex, thisstacode);
+                lineVars.put("%sta_" + selindex, String.join(" ", curStaNames));
+                lineVars.put("%trans_" + selindex, String.join(" ", transfers.get(i)));
             }
-            // Door direction
-            if (doordir != null) {
-                appendedstr = appendedstr.replace("%door_dir", doordir);
-            }
-            /* Color replacement and converting to BaseComponent
-               This will break up the String and split it in many BaseComponents */
-            ArrayList<BaseComponent> bcal = new ArrayList<>(Arrays.asList(TextComponent.fromLegacyText(colorparser.parseColors(appendedstr))));
-            for (int j = 0; j < bcal.size(); j++) {
-                BaseComponent bc = bcal.get(j);
-                String fstr = TextComponent.toLegacyText(bc); // Convert once into a legacy string
-                // Check if this component contains any relevant placeholders
-                boolean hasPlaceholder = false;
-                for (String transsuffix : transferplaceholders) {
-                    if (fstr.contains("%trans_" + transsuffix)) {
-                        hasPlaceholder = true;
-                        break;
+
+            // Single-pass text replacement + color parsing
+            // 1. Replace %placeholders and evaluate $apply_spacing(...)
+            String formatted = placeholderformatter.format(s, lineVars);
+
+            // 2. Apply color codes outside the spacing function
+            String parsedText = colorparser.parseColors(formatted);
+
+            BaseComponent[] components = TextComponent.fromLegacyText(parsedText);
+
+            // Inject cached hoverable transfer components only if %trans_ remains
+            if (parsedText.contains("%trans_")) {
+                for (BaseComponent bc : components) {
+                    if (bc instanceof TextComponent textComp && textComp.getText().contains("%trans_")) {
+                        tc.addExtra(injectTransferComponents(textComp));
+                    } else {
+                        tc.addExtra(bc);
                     }
                 }
-                // If no placeholders are found, skip processing for efficiency
-                if (!hasPlaceholder) continue;
-                // Use ComponentBuilder to securely piece together text and events
-                ComponentBuilder builder = new ComponentBuilder("");
-                // Look for placeholders from left to right chronologically
-                while (true) {
-                    String earliestSuffix = null;
-                    int earliestIndex = -1;
-                    String earliestFull = "";
-                    // Determine which placeholder appears first in the current segment
-                    for (String transsuffix : transferplaceholders) {
-                        String transfull = "%trans_" + transsuffix;
-                        int index = fstr.indexOf(transfull);
-                        if (index != -1 && (earliestIndex == -1 || index < earliestIndex)) {
-                            earliestIndex = index;
-                            earliestSuffix = transsuffix;
-                            earliestFull = transfull;
-                        }
-                    }
-                    // If no more placeholders remain, append the rest of the string and exit
-                    if (earliestIndex == -1) {
-                        if (!fstr.isEmpty()) {
-                            builder.append(TextComponent.fromLegacyText(fstr));
-                        }
-                        break;
-                    }
-                    // 1. Append text before the placeholder
-                    String before = fstr.substring(0, earliestIndex);
-                    if (!before.isEmpty()) {
-                        builder.append(TextComponent.fromLegacyText(before));
-                    }
-                    // 2. Fetch the text and hover configurations
-                    String maintext = colorparser.parseColors(translist.dataconfig.getString(earliestSuffix + ".text"));
-                    String hovertext = colorparser.parseColors(translist.dataconfig.getString(earliestSuffix + ".hover"));
-                    // 3. Build components from legacy texts safely
-                    BaseComponent[] replacement = null;
-                    if (maintext != null) {
-                        replacement = TextComponent.fromLegacyText(maintext);
-                    }
-                    BaseComponent[] hoverComponents = null;
-                    if (hovertext != null) {
-                        hoverComponents = TextComponent.fromLegacyText(hovertext);
-                    }
-                    HoverEvent hoverEvent = new HoverEvent(HoverEvent.Action.SHOW_TEXT, new Text(hoverComponents));
-                    // CRITICAL: Apply the HoverEvent to ALL subcomponents generated from 'maintext'
-                    // Otherwise, if maintext contains color codes, subsequent segments will lose hover.
-                    if (replacement != null) {
-                        for (BaseComponent comp : replacement) {
-                            comp.setHoverEvent(hoverEvent);
-                        }
-                    }
-                    // Append the safely built replacement chunk
-                    if (replacement != null) {
-                        builder.append(replacement);
-                    }
-                    // 4. Shrink the remaining string past the processed placeholder
-                    fstr = fstr.substring(earliestIndex + earliestFull.length());
-                }
-                // Pack the built results back into a clean TextComponent container
-                TextComponent finalContainer = new TextComponent(builder.create());
-                finalContainer.copyFormatting(bc); // Retain original formatting context if needed
-                bcal.set(j, finalContainer);
-            }
-            // Appending and station counting
-            if (append) {
-                for (BaseComponent bc : bcal) {
+            } else {
+                for (BaseComponent bc : components) {
                     tc.addExtra(bc);
                 }
-                tc.addExtra("\n");
-                if (s.contains("%trans_")) {
-                    i++;
-                }
+            }
+
+            tc.addExtra("\n");
+            if (hasTrans) {
+                i++;
             }
         }
         return tc;
     }
+
+    private TextComponent injectTransferComponents(TextComponent source) {
+        String text = source.getText();
+        ComponentBuilder builder = new ComponentBuilder("");
+        int pos = 0;
+
+        while (pos < text.length()) {
+            int pct = text.indexOf('%', pos);
+            if (pct == -1) {
+                TextComponent tail = new TextComponent(text.substring(pos));
+                tail.copyFormatting(source);
+                builder.append(tail, ComponentBuilder.FormatRetention.NONE);
+                break;
+            }
+
+            // Find longest matching cached transfer placeholder at pct
+            String matchedKey = null;
+            BaseComponent[] matchedComps = null;
+            for (Map.Entry<String, BaseComponent[]> entry : transferComponentCache.entrySet()) {
+                String key = entry.getKey();
+                if (text.startsWith(key, pct) && (matchedKey == null || key.length() > matchedKey.length())) {
+                    matchedKey = key;
+                    matchedComps = entry.getValue();
+                }
+            }
+
+            if (matchedKey != null) {
+                if (pct > pos) {
+                    TextComponent before = new TextComponent(text.substring(pos, pct));
+                    before.copyFormatting(source);
+                    builder.append(before, ComponentBuilder.FormatRetention.NONE);
+                }
+                builder.append(matchedComps, ComponentBuilder.FormatRetention.NONE);
+                pos = pct + matchedKey.length();
+            } else {
+                // Advance past '%' if not a valid transfer tag
+                int nextPct = text.indexOf('%', pct + 1);
+                int end = (nextPct == -1) ? text.length() : nextPct;
+                TextComponent chunk = new TextComponent(text.substring(pos, end));
+                chunk.copyFormatting(source);
+                builder.append(chunk, ComponentBuilder.FormatRetention.NONE);
+                pos = end;
+            }
+        }
+
+        return new TextComponent(builder.create());
+    }
+
 
     @Override
     public boolean match(SignActionEvent info) {
