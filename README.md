@@ -31,7 +31,7 @@ where
 - `<stop/pass>` is used to set whether the train will stop or pass this station
 - `<door_direction>` is the door direction (e.g. `left`, `right` or other custom values)
 - `<transfers>` is the transfer list (please add color codes and type the full list in, use double quotes (`"`) to
-  surround the list if there are any commas)
+  surround the list if there are any commas, if no transfers then use a space (` `))
 
 ### `linetypelist.yml`
 
