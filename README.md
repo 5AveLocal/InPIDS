@@ -61,6 +61,7 @@ There are a few placeholders that you can use:
 - `%line` for line
 - `%dest` for destination
 - `%tmin` for time in minutes (which is also used to display "train arriving / passing / stopping")
+- `$apply_spacing(String string, int length)` for adding spaces to text to non-ASCII characters
 
 ### `stapidslist.yml`
 
@@ -88,6 +89,7 @@ There are some placeholders that you can use:
 - `%trans_<num>` for transfer list, in which for `<num>`, -1 is previous station, 0 is this station, 1 is next station,
   etc.
 - `%door_dir` for door direction display
+- `$apply_spacing(String string, int length)` for adding spaces to text to non-ASCII characters
 
 Please note that all names above will include all languages available in `statimelist.yml` and `linetypelist.yml`, with
 each language separated by a space (` `).
