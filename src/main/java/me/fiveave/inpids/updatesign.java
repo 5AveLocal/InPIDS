@@ -304,7 +304,7 @@ class updatesign extends SignAction {
             }
             // If train does not exist then delete record
             TrainProperties tp = TrainProperties.get(trainname);
-            if ((tp == null || !tp.getHolder().isValid()) && trainname != null) {
+            if ((tp == null || tp.getHolder() == null || !tp.getHolder().isValid()) && trainname != null) {
                 Bukkit.getScheduler().runTaskLater(plugin, () -> {
                     trainlist.dataconfig.set(trainname, null);
                     tlsave = true;
