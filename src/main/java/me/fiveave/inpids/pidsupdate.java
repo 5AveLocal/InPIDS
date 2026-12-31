@@ -139,10 +139,10 @@ class pidsupdate {
                         continue;
                     }
 
-                    // Collect players within 48 blocks (48^2 = 2304) once
+                    // Collect players within view distance
                     List<Player> nearbyPlayers = null;
                     for (Player player : world.getPlayers()) {
-                        if (player.getLocation().distanceSquared(setloc) <= 2304) {
+                        if (player.getLocation().distanceSquared(setloc) <= viewDistSq) {
                             if (nearbyPlayers == null) nearbyPlayers = new ArrayList<>();
                             nearbyPlayers.add(player);
                         }

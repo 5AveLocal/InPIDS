@@ -34,6 +34,8 @@ public final class main extends JavaPlugin {
     static boolean tlClock;
     static absyaml linetypelist, stylelist, trainlist, stapidslist, pastylelist, translist;
     static boolean tlsave, splsave;
+    /// View distance
+    static int viewDistSq;
 
     /// Error log method
     ///
@@ -88,6 +90,9 @@ public final class main extends JavaPlugin {
         for (String stylename : stylenameset) {
             stylemap.put(stylename, new stylerec(stylename));
         }
+        // Set view distance
+        int viewDist = Bukkit.getViewDistance() << 4;
+        viewDistSq = viewDist * viewDist;
         // Register commands and signs
         Objects.requireNonNull(plugin.getCommand("inpids")).setExecutor(new cmds());
         Objects.requireNonNull(plugin.getCommand("inpids")).setTabCompleter(new cmds());
