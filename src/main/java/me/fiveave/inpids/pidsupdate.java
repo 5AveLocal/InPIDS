@@ -19,7 +19,7 @@ class pidsupdate {
     /// HashMap of text on sign
     static final HashMap<Location, String[]> signtotext = new HashMap<>();
     private static final String[] placeholders = {
-            "%type_color", "%type", "%line_color", "%line", "%dest", "%tmin"
+            "%type_color", "%type", "%line_color", "%line", "%dest", "%tmin", "%plat"
     };
 
     /// Gets BlockFace relative to left of sign
@@ -122,7 +122,8 @@ class pidsupdate {
                                     linecolor,
                                     line[thislang],
                                     atterminus ? getSplitStyleMsg(sr, "terminus")[thislang] : destination[thislang],
-                                    tmin
+                                    tmin,
+                                    stl.getPlat().get(stl.getStaIndex(stacode))
                             };
                         } catch (Exception ignored) {
                             values = null;
@@ -184,6 +185,23 @@ class pidsupdate {
         }
     }
 
+
+    /// Updates a multi-platform PIDS display by merging departure records from selected platforms
+    ///
+    /// @param stacode   Station code
+    /// @param platKey   Comma-separated platform numbers (e.g. "1,2,3")
+    /// @param pidsindex PIDS display number
+    static void updateMultiPlatPidsDisplay(String stacode, String platKey, String pidsindex) {
+        ArrayList<deprec> combined = new ArrayList<>();
+        for (String p : platKey.split(",")) {
+            platpidssys pps = pidsrecmap.get(stacode + "." + p);
+            if (pps != null) {
+                combined.addAll(pps.depreclist);
+            }
+        }
+        combined.sort(Comparator.comparingInt(deprec::getTime));
+        updateSinglePidsDisplay(stacode, platKey, combined, pidsindex);
+    }
 
     static String getPospath(String pidsindex, String staplat) {
         return staplat + ".locations." + pidsindex + ".pos";

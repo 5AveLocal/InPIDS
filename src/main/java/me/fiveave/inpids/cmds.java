@@ -40,7 +40,7 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
                 Location loc = cs.getLocation(".0");
                 if (loc != null && loc.equals(b.getLocation())) {
                     String[] splits1 = s.split("\\.");
-                    return new FindPidsResult(splits1[0], Integer.parseInt(splits1[1]), Integer.parseInt(splits1[3]), s);
+                    return new FindPidsResult(splits1[0], splits1[1], Integer.parseInt(splits1[3]), s);
                 }
             }
         }
@@ -66,10 +66,13 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
                             playerErrorMsg(sender, "Correct usage: /inpids setpids <station> <platform> <style> <pidsno>");
                             return true;
                         }
-                        // setpids <station> <platform> <style> <pidsno>
+                        // setpids <station> <platform(s)> <style> <pidsno>
                         // Argument list
                         String sta = args[1];
-                        int plat = Integer.parseInt(args[2]);
+                        String platKey = args[2];
+                        for (String pPart : platKey.split(",")) {
+                            Integer.parseInt(pPart);
+                        }
                         String style = args[3];
                         int pidsno = Integer.parseInt(args[4]);
                         // Get sign
@@ -97,7 +100,7 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
                                 }
                             }
                             // Set arguments
-                            String pidspath = sta + "." + plat + ".locations." + pidsno;
+                            String pidspath = sta + "." + platKey + ".locations." + pidsno;
                             String locstr = ChatColor.WHITE + pidspath + (style.equals("null") ? "" : ChatColor.GREEN + " with style " + ChatColor.WHITE + style) + ChatColor.GREEN + "." + ChatColor.GRAY + " (" + b.getLocation().getBlockX() + " " + b.getLocation().getBlockY() + " " + b.getLocation().getBlockZ() + ")";
                             for (int i = 0; i < loclist.size(); i++) {
                                 stapidslist.dataconfig.set(pidspath + ".pos." + i, loclist.get(i));
@@ -116,7 +119,7 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
                             return true;
                         }
                         String sta2;
-                        int plat2;
+                        String plat2;
                         int pidsno2;
                         // Get sign
                         Block b2 = p.getTargetBlock(Collections.singleton(Material.AIR), 5);
@@ -125,7 +128,7 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
                         if (args.length == 4) {
                             // Get from args
                             sta2 = args[1];
-                            plat2 = Integer.parseInt(args[2]);
+                            plat2 = args[2];
                             pidsno2 = Integer.parseInt(args[3]);
                         } else {
                             FindPidsResult fpr = findPids(b2);
@@ -160,7 +163,7 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
                             return true;
                         } else {
                             String sta3 = fpr3.sta;
-                            int plat3 = fpr3.plat;
+                            String plat3 = fpr3.plat;
                             int pidsno3 = fpr3.pidsno;
                             String path3 = fpr3.path;
                             String path3repl = path3.replace(".pos", "");
@@ -213,6 +216,6 @@ class cmds implements CommandExecutor, TabCompleter, Listener {
         return result;
     }
 
-    record FindPidsResult(String sta, int plat, int pidsno, String path) {
+    record FindPidsResult(String sta, String plat, int pidsno, String path) {
     }
 }

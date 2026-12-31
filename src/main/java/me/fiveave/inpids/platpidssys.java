@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static me.fiveave.inpids.main.*;
+import static me.fiveave.inpids.pidsupdate.updateMultiPlatPidsDisplay;
 import static me.fiveave.inpids.pidsupdate.updateSinglePidsDisplay;
 import static me.fiveave.inpids.statimelist.getTimeToStation;
 
@@ -62,6 +63,20 @@ class platpidssys {
         // Update PIDS display
         for (String pids : pidsset) {
             updateSinglePidsDisplay(stacode, plat, depreclist, pids);
+        }
+        // Update multi-platform PIDS displays that include this platform
+        ConfigurationSection staCs = stapidslist.dataconfig.getConfigurationSection(stacode);
+        if (staCs != null) {
+            for (String key : staCs.getKeys(false)) {
+                if (key.contains(",") && java.util.Arrays.asList(key.split(",")).contains(plat)) {
+                    ConfigurationSection locCs = staCs.getConfigurationSection(key + ".locations");
+                    if (locCs != null) {
+                        for (String pids : locCs.getKeys(false)) {
+                            updateMultiPlatPidsDisplay(stacode, key, pids);
+                        }
+                    }
+                }
+            }
         }
         // If clock continues
         if (!stopclock) {
