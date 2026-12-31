@@ -194,14 +194,9 @@ class updatesign extends SignAction {
             }
             String[] l3 = cartevent.getLine(3).split(" ");
             String location = l3[0]; // Location: station on linesys
-            String oldlocation = trainlist.dataconfig.getString(trainname + ".location");
             String oldlinesys = trainlist.dataconfig.getString(trainname + ".linesys");
-            String stat = null; // Train status: drive / arr / stop
+            String stat = "drive"; // Train status: drive / arr / stop
             boolean samelinesys = oldlinesys == null || linesys.equals(oldlinesys);
-            // If location or linesys is different then stat is "drive" by default
-            if (oldlocation != null && !oldlocation.equals(location) || !samelinesys) {
-                stat = "drive";
-            }
             // For old line (if different)
             if (!samelinesys) {
                 statimelist oldstl = stlmap.get(oldlinesys);

@@ -6,7 +6,7 @@
 
     <groupId>InPIDS</groupId>
     <artifactId>InPIDS</artifactId>
-    <version>0.9</version>
+    <version>0.9.1</version>
     <packaging>jar</packaging>
 
     <name>InPIDS</name>
