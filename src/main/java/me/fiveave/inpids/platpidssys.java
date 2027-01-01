@@ -1,5 +1,6 @@
 package me.fiveave.inpids;
 
+import com.bergerkiller.bukkit.tc.properties.TrainProperties;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -50,6 +51,11 @@ class platpidssys {
         boolean removed = depreclist.removeIf(dr -> {
             if (dr == null) return true;
             String trainname = dr.getName();
+            if (!TrainProperties.exists(trainname)) {
+                trainlist.dataconfig.set(trainname, null);
+                tlsave = true;
+                return true;
+            }
             int settime = getTimeToStation(trainname, stacode);
             if (settime == Integer.MIN_VALUE || !trainlist.dataconfig.contains(trainname)) {
                 return true;
